@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Eisbär 3D Animation Studio</title>
+<style>
+body { font-family: sans-serif; margin: 0; padding: 0; background: #111; color: #eee; }
+h1 { text-align: center; padding: 10px; }
+#viewer { width: 100%; height: 80vh; display: block; background: #222; }
+#controls { padding: 10px; background: #333; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+textarea { width: 300px; height: 60px; background: #222; color: #eee; border: 1px solid #555; }
+select, input, button { background: #222; color: #eee; border: 1px solid #555; padding: 5px; }
+button { cursor: pointer; }
+</style>
+</head>
+<body>
+
+<h1>Eisbär 3D Animation Studio</h1>
+
+<div id="controls">
+  <input type="file" id="obj-upload" multiple>
+  <textarea id="animation-description" placeholder="Beschreibe die Animation, z.B. 'Objekt dreht sich'"></textarea>
+  <label for="camera-preset">Kamera-Preset:</label>
+  <select id="camera-preset">
+    <option value="follow">Verfolgung</option>
+    <option value="bird">Vogelperspektive</option>
+    <option value="side">Seitenansicht</option>
+    <option value="close">Nahaufnahme</option>
+    <option value="orbit">Kreisbewegung</option>
+  </select>
+  <button id="start-animation">▶ Animation starten</button>
+</div>
+
+<div id="viewer"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/examples/js/loaders/OBJLoader.js"></script>
+<script>
+// 3D Setup
+let scene, camera, renderer, objects=[], clock;
+
+const cameraPresets = {
+    follow: { position: [0,2,5], lookAt: [0,0,0] },
+    bird: { position: [0,8,0], lookAt: [0,0,0] },
+    side: { position: [5,2,0], lookAt: [0,0,0] },
+    close: { position: [2,1,2], lookAt: [0,0,0] },
+    orbit: { position: [5,2,0], lookAt: [0,0,0], orbit:true }
+};
+
+init();
+animate();
+
+function init(){
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x111122);
+
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+
+    renderer = new THREE.WebGLRenderer({antialias:true});
+    renderer.setSize(window.innerWidth, window.innerHeight*0.8);
+    document.getElementById('viewer').appendChild(renderer.domElement);
+
+    const light = new THREE.DirectionalLight(0xffffff,1);
+    light.position.set(5,10,7);
+    scene.add(light);
+    scene.add(new THREE.AmbientLight(0x404040));
+
+    clock = new THREE.Clock();
+
+    document.getElementById('obj-upload').addEventListener('change', handleOBJUpload);
+    document.getElementById('start-animation').addEventListener('click', startAnimation);
+    window.addEventListener('resize', onWindowResize);
+
+    // Grid
+    const gridHelper = new THREE.GridHelper(20,20);
+    scene.add(gridHelper);
+
+    // Füge ein einfaches eingebautes Objekt hinzu (Würfel) für Test
+    const geometry = new THREE.BoxGeometry(1,1,1);
+    const material = new THREE.MeshStandardMaterial({color:0x00ffcc});
+    const cube = new THREE.Mesh(geometry, material);
+    cube.position.x = -2;
+    scene.add(cube);
+    objects.push(cube);
+}
+
+function handleOBJUpload(event){
+    const files = event.target.files;
+    for(let file of files){
+        const reader = new FileReader();
+        reader.onload = function(e){
+            const contents = e.target.result;
+            const loader = new THREE.OBJLoader();
+            const obj = loader.parse(contents);
+            obj.position.x = objects.length*2;
+            scene.add(obj);
+            objects.push(obj);
+        };
+        reader.readAsText(file);
+    }
+}
+
+function startAnimation(){
+    const desc = document.getElementById('animation-description').value.toLowerCase();
+    const preset = document.getElementById('camera-preset').value;
+
+    objects.forEach(obj=>{
+        obj.userData.rotationSpeed = 0;
+        obj.userData.float=false;
+        obj.userData.jump=false;
+    });
+
+    objects.forEach(obj=>{
+        if(desc.includes("dreht") || desc.includes("rotate")) obj.userData.rotationSpeed = 0.02;
+        if(desc.includes("schwebt") || desc.includes("float")) obj.userData.float = true;
+        if(desc.includes("springt") || desc.includes("jump")) obj.userData.jump = true;
+    });
+
+    const camPreset = cameraPresets[preset] || cameraPresets.follow;
+    camera.position.set(...camPreset.position);
+    camera.lookAt(...camPreset.lookAt);
+    camera.userData.orbit = camPreset.orbit || false;
+}
+
+function animate(){
+    requestAnimationFrame(animate);
+    const dt = clock.getDelta();
+
+    objects.forEach(obj=>{
+        if(obj.userData.rotationSpeed) obj.rotation.y += obj.userData.rotationSpeed;
+        if(obj.userData.float) obj.position.y = 1 + 0.3*Math.sin(Date.now()*0.005);
+        if(obj.userData.jump) obj.position.y = Math.abs(Math.sin(Date.now()*0.01));
+    });
+
+    if(camera.userData.orbit){
+        const t = Date.now()*0.001;
+        camera.position.x = 5*Math.cos(t);
+        camera.position.z = 5*Math.sin(t);
+        camera.lookAt(0,0,0);
+    }
+
+    renderer.render(scene,camera);
+}
+
+function onWindowResize(){
+    camera.aspect = window.innerWidth/(window.innerHeight*0.8);
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight*0.8);
+}
+</script>
+</body>
+</html>
